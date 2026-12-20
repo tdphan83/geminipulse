@@ -1,0 +1,183 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// - Collection _system (ID: config doc) -> server-only encryption configuration (no client access)
+// - Collection api_keys (ID: key_<hex>) -> server-only encrypted Google API keys (no client access)
+// - Collection virtual_keys (ID: vk_<hex>) -> server-only encrypted proxy virtual keys & hashes (no client access)
+// - Collection google_accounts (ID: acc_<hex>) -> ownerId: string, name: string, email: string, tier: 'free'|'paid', monthly_budget_usd: number, daily_token_limit: number, notes: string, is_active: bool, created_at: number
+// - Collection request_logs (ID: req_<hex>) -> ownerId: string, timestamp: number, protocol: 'gemini'|'openai', model: string, total_tokens: number, cost_usd: number, status_code: number
+// - Collection user_settings (ID: {userId}) -> ownerId: string (required, immutable, == userId), vnd_exchange_rate: string (size <= 20), default_currency: 'VND'|'USD', global_monthly_budget_usd: string (size <= 20), cooldown_seconds: string (size <= 10), alert_threshold_pct: string (size <= 10), require_virtual_key: 'true'|'false', updated_at: number
+// - Collection model_pricing (ID: {ownerId}__{pattern}) -> ownerId: string (required, immutable), model_pattern: string (required, immutable, size 1..100), display_name: string (required, size 1..120), context_threshold: number (>= 0), input_price_low/high, output_price_low/high, cached_price_low/high, thinking_price_multiplier: number (>= 0), updated_at: number
+//
+// Access Matrix:
+// - _system, api_keys, virtual_keys -> get/list/create/update/delete: server only (Admin SDK)
+// - google_accounts, request_logs -> get/list: owner (resource.data.ownerId == request.auth.uid); create/update/delete: server only (Admin SDK)
+// - user_settings -> get/list: owner; create/update: owner with immutable ownerId and strict schema/size validation; delete: denied
+// - model_pricing -> get/list: owner (resource.data.ownerId == request.auth.uid); create: owner with matching doc ID prefix & schema validation; update: owner with immutable ownerId & model_pattern; delete: owner
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isNumericString(val, maxLen) {
+      return val is string
+        && val.size() >= 1
+        && val.size() <= maxLen
+        && val.matches("^[0-9]+([.][0-9]+)?$");
+    }
+
+    function isNonNegNumber(val, maxVal) {
+      return (val is int || val is float) && val >= 0 && val <= maxVal;
+    }
+
+    function isValidUserSettings(data) {
+      return hasOnlyAllowedFields(data, [
+          'ownerId',
+          'vnd_exchange_rate',
+          'default_currency',
+          'global_monthly_budget_usd',
+          'cooldown_seconds',
+          'alert_threshold_pct',
+          'require_virtual_key',
+          'updated_at'
+        ])
+        && hasRequiredFields(data, [
+          'ownerId',
+          'vnd_exchange_rate',
+          'default_currency',
+          'updated_at'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && isNumericString(data.vnd_exchange_rate, 20)
+        && data.default_currency is string
+        && (data.default_currency == 'VND' || data.default_currency == 'USD')
+        && (!('global_monthly_budget_usd' in data) || isNumericString(data.global_monthly_budget_usd, 20))
+        && (!('cooldown_seconds' in data) || isNumericString(data.cooldown_seconds, 10))
+        && (!('alert_threshold_pct' in data) || isNumericString(data.alert_threshold_pct, 10))
+        && (!('require_virtual_key' in data) || (data.require_virtual_key is string && (data.require_virtual_key == 'true' || data.require_virtual_key == 'false')))
+        && isNonNegNumber(data.updated_at, 9999999999999);
+    }
+
+    function isValidModelPricing(data) {
+      return hasOnlyAllowedFields(data, [
+          'ownerId',
+          'model_pattern',
+          'display_name',
+          'context_threshold',
+          'input_price_low',
+          'input_price_high',
+          'output_price_low',
+          'output_price_high',
+          'cached_price_low',
+          'cached_price_high',
+          'thinking_price_multiplier',
+          'updated_at'
+        ])
+        && hasRequiredFields(data, [
+          'ownerId',
+          'model_pattern',
+          'display_name',
+          'context_threshold',
+          'input_price_low',
+          'input_price_high',
+          'output_price_low',
+          'output_price_high',
+          'cached_price_low',
+          'cached_price_high',
+          'thinking_price_multiplier',
+          'updated_at'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.model_pattern is string
+        && data.model_pattern.size() >= 1
+        && data.model_pattern.size() <= 100
+        && data.model_pattern.matches("^[a-z0-9._-]+$")
+        && data.display_name is string
+        && data.display_name.size() >= 1
+        && data.display_name.size() <= 120
+        && isNonNegNumber(data.context_threshold, 100000000)
+        && isNonNegNumber(data.input_price_low, 10000)
+        && isNonNegNumber(data.input_price_high, 10000)
+        && isNonNegNumber(data.output_price_low, 10000)
+        && isNonNegNumber(data.output_price_high, 10000)
+        && isNonNegNumber(data.cached_price_low, 10000)
+        && isNonNegNumber(data.cached_price_high, 10000)
+        && isNonNegNumber(data.thinking_price_multiplier, 100)
+        && isNonNegNumber(data.updated_at, 9999999999999);
+    }
+
+    match /_system/{docId} {
+      allow read, write: if false;
+    }
+
+    match /api_keys/{keyId} {
+      allow read, write: if false;
+    }
+
+    match /virtual_keys/{vkeyId} {
+      allow read, write: if false;
+    }
+
+    match /google_accounts/{accountId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create, update, delete: if false;
+    }
+
+    match /request_logs/{logId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create, update, delete: if false;
+    }
+
+    match /user_settings/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isOwner(userId)
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidUserSettings(request.resource.data);
+      allow update: if isOwner(userId)
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['ownerId'])
+        && isValidUserSettings(request.resource.data);
+      allow delete: if false;
+    }
+
+    match /model_pricing/{ruleId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && ruleId.matches("^" + request.auth.uid + "__[a-z0-9._-]+$")
+        && isValidModelPricing(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['ownerId', 'model_pattern'])
+        && isValidModelPricing(request.resource.data);
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

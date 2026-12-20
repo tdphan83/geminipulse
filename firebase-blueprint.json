@@ -1,0 +1,165 @@
+{
+  "entities": {
+    "GoogleAccount": {
+      "title": "Google Account",
+      "description": "A tracked Google AI Studio or GCP account owned by a signed-in user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "Firebase Auth UID of the owner", "maxLength": 128 },
+        "name": { "type": "string", "description": "Display label for the Google account", "maxLength": 120 },
+        "email": { "type": "string", "description": "Optional email address", "maxLength": 160 },
+        "tier": { "type": "string", "description": "Account billing tier (free or paid)", "pattern": "^(free|paid)$" },
+        "monthly_budget_usd": { "type": "number", "description": "Monthly budget cap in USD" },
+        "daily_token_limit": { "type": "number", "description": "Daily token quota target" },
+        "notes": { "type": "string", "description": "Optional account notes", "maxLength": 500 },
+        "is_active": { "type": "boolean", "description": "Whether routing is enabled for this account" },
+        "created_at": { "type": "number", "description": "Creation epoch ms" }
+      },
+      "required": ["ownerId", "name", "tier", "is_active", "created_at"]
+    },
+    "ApiKey": {
+      "title": "Encrypted Google API Key",
+      "description": "Server-only encrypted Gemini API key record linked to a GoogleAccount.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "account_id": { "type": "string", "maxLength": 128 },
+        "label": { "type": "string", "maxLength": 120 },
+        "encrypted_key": { "type": "string", "maxLength": 2048 },
+        "key_masked": { "type": "string", "maxLength": 64 },
+        "is_active": { "type": "boolean" },
+        "priority": { "type": "number" },
+        "rpm_limit": { "type": "number" },
+        "tpm_limit": { "type": "number" },
+        "rpd_limit": { "type": "number" },
+        "status": { "type": "string", "pattern": "^(healthy|cooldown|error|disabled)$" },
+        "cooldown_until": { "type": "number" },
+        "last_error": { "type": "string", "maxLength": 500 },
+        "last_used_at": { "type": "number" },
+        "consecutive_errors": { "type": "number" },
+        "total_requests": { "type": "number" },
+        "total_tokens": { "type": "number" },
+        "created_at": { "type": "number" }
+      },
+      "required": ["ownerId", "account_id", "label", "encrypted_key", "key_masked", "is_active", "status", "created_at"]
+    },
+    "VirtualKey": {
+      "title": "Proxy Virtual Key",
+      "description": "Server-only proxy key record controlling Pinned or Pool routing and auto-failover.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 300 },
+        "encrypted_key": { "type": "string", "maxLength": 2048 },
+        "key_hash": { "type": "string", "maxLength": 128 },
+        "key_masked": { "type": "string", "maxLength": 64 },
+        "routing_mode": { "type": "string", "pattern": "^(pinned|pool)$" },
+        "routing_strategy": { "type": "string", "pattern": "^(round_robin|least_used|priority)$" },
+        "pinned_account_id": { "type": "string", "maxLength": 128 },
+        "pinned_key_id": { "type": "string", "maxLength": 128 },
+        "auto_failover": { "type": "boolean" },
+        "monthly_budget_usd": { "type": "number" },
+        "is_active": { "type": "boolean" },
+        "last_used_at": { "type": "number" },
+        "created_at": { "type": "number" }
+      },
+      "required": ["ownerId", "name", "encrypted_key", "key_hash", "key_masked", "routing_mode", "routing_strategy", "is_active", "created_at"]
+    },
+    "RequestLog": {
+      "title": "Token Request Telemetry Log",
+      "description": "Server-recorded telemetry log of a proxied or simulated Gemini/OpenAI API request.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "timestamp": { "type": "number" },
+        "protocol": { "type": "string", "pattern": "^(gemini|openai)$" },
+        "endpoint": { "type": "string", "maxLength": 300 },
+        "model": { "type": "string", "maxLength": 120 },
+        "account_id": { "type": "string", "maxLength": 128 },
+        "account_name": { "type": "string", "maxLength": 160 },
+        "api_key_id": { "type": "string", "maxLength": 128 },
+        "api_key_label": { "type": "string", "maxLength": 160 },
+        "virtual_key_id": { "type": "string", "maxLength": 128 },
+        "virtual_key_name": { "type": "string", "maxLength": 160 },
+        "input_tokens": { "type": "number" },
+        "output_tokens": { "type": "number" },
+        "cached_tokens": { "type": "number" },
+        "thinking_tokens": { "type": "number" },
+        "total_tokens": { "type": "number" },
+        "cost_usd": { "type": "number" },
+        "estimated_value_usd": { "type": "number" },
+        "latency_ms": { "type": "number" },
+        "tokens_per_sec": { "type": "number" },
+        "status_code": { "type": "number" },
+        "is_streaming": { "type": "boolean" },
+        "failover_attempts": { "type": "number" },
+        "error_message": { "type": "string", "maxLength": 600 },
+        "is_simulated": { "type": "boolean" }
+      },
+      "required": ["ownerId", "timestamp", "protocol", "model", "total_tokens", "cost_usd", "status_code"]
+    },
+    "UserSettings": {
+      "title": "User Settings",
+      "description": "Per-user currency, exchange rate, budget alert, and proxy cooldown preferences.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "vnd_exchange_rate": { "type": "string", "maxLength": 20 },
+        "default_currency": { "type": "string", "pattern": "^(VND|USD)$" },
+        "global_monthly_budget_usd": { "type": "string", "maxLength": 20 },
+        "cooldown_seconds": { "type": "string", "maxLength": 10 },
+        "alert_threshold_pct": { "type": "string", "maxLength": 10 },
+        "require_virtual_key": { "type": "string", "pattern": "^(true|false)$" },
+        "updated_at": { "type": "number" }
+      },
+      "required": ["ownerId", "vnd_exchange_rate", "default_currency", "updated_at"]
+    },
+    "ModelPricing": {
+      "title": "Custom Model Pricing Rule",
+      "description": "Per-user customizable Gemini token pricing rule per 1M tokens in USD.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "model_pattern": { "type": "string", "maxLength": 100 },
+        "display_name": { "type": "string", "maxLength": 120 },
+        "context_threshold": { "type": "number" },
+        "input_price_low": { "type": "number" },
+        "input_price_high": { "type": "number" },
+        "output_price_low": { "type": "number" },
+        "output_price_high": { "type": "number" },
+        "cached_price_low": { "type": "number" },
+        "cached_price_high": { "type": "number" },
+        "thinking_price_multiplier": { "type": "number" },
+        "updated_at": { "type": "number" }
+      },
+      "required": ["ownerId", "model_pattern", "display_name", "updated_at"]
+    }
+  },
+  "firestore": {
+    "/google_accounts/{accountId}": {
+      "schema": "GoogleAccount",
+      "description": "Owner-readable, server-written Google account records"
+    },
+    "/api_keys/{keyId}": {
+      "schema": "ApiKey",
+      "description": "Strictly server-only encrypted Google API keys"
+    },
+    "/virtual_keys/{vkeyId}": {
+      "schema": "VirtualKey",
+      "description": "Strictly server-only proxy virtual keys"
+    },
+    "/request_logs/{logId}": {
+      "schema": "RequestLog",
+      "description": "Owner-readable, server-written token and cost telemetry logs"
+    },
+    "/user_settings/{userId}": {
+      "schema": "UserSettings",
+      "description": "Owner-editable exchange rate, currency, budget, and proxy preferences"
+    },
+    "/model_pricing/{ruleId}": {
+      "schema": "ModelPricing",
+      "description": "Owner-editable custom Gemini model pricing rules"
+    }
+  }
+}
