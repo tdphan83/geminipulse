@@ -14,11 +14,13 @@ import {
   ScrollText,
   Settings,
   Shield,
+  Sparkles,
   Sun,
   X,
 } from 'lucide-react';
 import { api } from './api';
 import { AccountsTab } from './components/AccountsTab';
+import { AntigravityTab } from './components/AntigravityTab';
 import { LogsTab } from './components/LogsTab';
 import { MiniWidget } from './components/MiniWidget';
 import { OverviewTab } from './components/OverviewTab';
@@ -33,6 +35,7 @@ import {
   signOutUser,
 } from './firebase';
 import type {
+  AntigravityAccountItem,
   AppSettings,
   CurrencyCode,
   GoogleAccountItem,
@@ -45,6 +48,7 @@ import type {
 
 const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: typeof BarChart3; group: string }> = [
   { id: 'overview', label: 'Tổng quan', icon: BarChart3, group: 'Giám sát' },
+  { id: 'antigravity', label: 'Antigravity Tracker', icon: Sparkles, group: 'Giám sát' },
   { id: 'logs', label: 'Nhật ký Request', icon: ScrollText, group: 'Giám sát' },
   { id: 'accounts', label: 'Tài khoản & Key Pool', icon: KeyRound, group: 'Điều phối Proxy' },
   { id: 'virtual-keys', label: 'Virtual Keys & Code', icon: Shield, group: 'Điều phối Proxy' },
@@ -54,6 +58,7 @@ const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: typeof BarChart3; grou
 
 const PAGE_TITLES: Record<NavTab, string> = {
   overview: 'Tổng quan Token & Chi phí',
+  antigravity: 'Google Antigravity — Quota & AI Credits',
   accounts: 'Tài khoản Google & API Key Pool',
   'virtual-keys': 'Virtual Keys & Tích hợp Proxy',
   logs: 'Nhật ký Request Real-time',
@@ -78,6 +83,7 @@ export function App() {
   const [selectedModel, setSelectedModel] = useState('');
 
   const [overview, setOverview] = useState<OverviewResponse | null>(null);
+  const [antigravityAccounts, setAntigravityAccounts] = useState<AntigravityAccountItem[]>([]);
   const [accounts, setAccounts] = useState<GoogleAccountItem[]>([]);
   const [virtualKeys, setVirtualKeys] = useState<VirtualKeyItem[]>([]);
   const [pricing, setPricing] = useState<ModelPricingItem[]>([]);
@@ -113,12 +119,15 @@ export function App() {
   useEffect(() => {
     let unsubSettings: (() => void) | null = null;
     let unsubPricing: (() => void) | null = null;
+    let unsubAntigravity: (() => void) | null = null;
 
     const unsubAuth = onAuthStateChanged(auth, (nextUser) => {
       unsubSettings?.();
       unsubPricing?.();
+      unsubAntigravity?.();
       unsubSettings = null;
       unsubPricing = null;
+      unsubAntigravity = null;
 
       setUser(nextUser);
       setAuthReady(true);
@@ -127,9 +136,13 @@ export function App() {
         setShowOpenBrowserHint(false);
         unsubSettings = api.subscribeUserSettings(nextUser.uid, (s) => setSettings(s));
         unsubPricing = api.subscribeUserPricing(nextUser.uid, (p) => setPricing(p));
+        unsubAntigravity = api.subscribeAntigravityAccounts(nextUser.uid, (list) =>
+          setAntigravityAccounts(list)
+        );
       } else {
         setAccounts([]);
         setVirtualKeys([]);
+        setAntigravityAccounts([]);
       }
     });
 
@@ -137,6 +150,7 @@ export function App() {
       unsubAuth();
       unsubSettings?.();
       unsubPricing?.();
+      unsubAntigravity?.();
     };
   }, []);
 
@@ -456,6 +470,17 @@ export function App() {
               onSelectModel={setSelectedModel}
               onSimulateEvent={handleSimulateEvent}
               onClearSimulated={handleClearSimulated}
+            />
+          )}
+
+          {activeTab === 'antigravity' && (
+            <AntigravityTab
+              user={user}
+              accounts={antigravityAccounts}
+              currency={currency}
+              vndRate={vndRate}
+              onEnsureAuth={ensureSignedIn}
+              onToast={showToast}
             />
           )}
 

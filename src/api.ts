@@ -10,6 +10,7 @@ import {
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
 import type {
+  AntigravityAccountItem,
   AppSettings,
   EstimateResponse,
   GoogleAccountItem,
@@ -329,5 +330,86 @@ export const api = {
       },
       (err) => handleFirestoreError(err, OperationType.LIST, 'model_pricing')
     );
+  },
+
+  subscribeAntigravityAccounts: (
+    uid: string,
+    onUpdate: (items: AntigravityAccountItem[]) => void
+  ): Unsubscribe => {
+    const q = query(collection(db, 'antigravity_accounts'), where('ownerId', '==', uid));
+    return onSnapshot(
+      q,
+      (snap) => {
+        const list: AntigravityAccountItem[] = snap.docs
+          .map((d) => {
+            const r = d.data();
+            return {
+              id: d.id,
+              ownerId: String(r.ownerId || uid),
+              label: String(r.label || ''),
+              email: String(r.email || ''),
+              plan: (r.plan || 'free') as AntigravityAccountItem['plan'],
+              quota_5h_used_pct: Number(r.quota_5h_used_pct || 0),
+              quota_5h_reset_at: Number(r.quota_5h_reset_at || 0),
+              quota_weekly_used_pct: Number(r.quota_weekly_used_pct || 0),
+              quota_weekly_reset_at: Number(r.quota_weekly_reset_at || 0),
+              ai_credits_remaining_usd: Number(r.ai_credits_remaining_usd || 0),
+              ai_credits_overage_enabled: Boolean(r.ai_credits_overage_enabled),
+              preferred_model: String(r.preferred_model || 'Gemini Helium'),
+              thinking_level: (r.thinking_level || 'medium') as AntigravityAccountItem['thinking_level'],
+              cli_byok_linked: Boolean(r.cli_byok_linked),
+              notes: String(r.notes || ''),
+              created_at: Number(r.created_at || 0),
+              updated_at: Number(r.updated_at || 0),
+            };
+          })
+          .sort((a, b) => a.created_at - b.created_at);
+        onUpdate(list);
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'antigravity_accounts')
+    );
+  },
+
+  upsertAntigravityAccount: async (
+    item: Omit<AntigravityAccountItem, 'ownerId' | 'updated_at'> & { created_at?: number }
+  ) => {
+    const uid = auth.currentUser?.uid;
+    if (!uid) throw new Error('Vui lòng đăng nhập với Google để lưu tài khoản Antigravity.');
+    const now = Date.now();
+    const docId = item.id || `agy_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
+    try {
+      await setDoc(doc(db, 'antigravity_accounts', docId), {
+        ownerId: uid,
+        label: item.label.trim().slice(0, 120),
+        email: item.email.trim().slice(0, 160),
+        plan: item.plan,
+        quota_5h_used_pct: Math.min(100, Math.max(0, Number(item.quota_5h_used_pct) || 0)),
+        quota_5h_reset_at: Math.max(0, Math.round(Number(item.quota_5h_reset_at) || 0)),
+        quota_weekly_used_pct: Math.min(100, Math.max(0, Number(item.quota_weekly_used_pct) || 0)),
+        quota_weekly_reset_at: Math.max(0, Math.round(Number(item.quota_weekly_reset_at) || 0)),
+        ai_credits_remaining_usd: Math.max(0, Number(item.ai_credits_remaining_usd) || 0),
+        ai_credits_overage_enabled: Boolean(item.ai_credits_overage_enabled),
+        preferred_model: item.preferred_model.trim().slice(0, 80),
+        thinking_level: item.thinking_level,
+        cli_byok_linked: Boolean(item.cli_byok_linked),
+        notes: item.notes.trim().slice(0, 500),
+        created_at: item.created_at && item.created_at > 0 ? item.created_at : now,
+        updated_at: now,
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `antigravity_accounts/${docId}`);
+    }
+    return { id: docId };
+  },
+
+  deleteAntigravityAccount: async (id: string) => {
+    const uid = auth.currentUser?.uid;
+    if (!uid) throw new Error('Vui lòng đăng nhập với Google.');
+    try {
+      await deleteDoc(doc(db, 'antigravity_accounts', id));
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `antigravity_accounts/${id}`);
+    }
+    return { ok: true };
   },
 };

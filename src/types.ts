@@ -1,6 +1,41 @@
 export type CurrencyCode = 'VND' | 'USD';
 export type TimeRange = '24h' | '7d' | '30d' | 'all';
-export type NavTab = 'overview' | 'accounts' | 'virtual-keys' | 'logs' | 'playground' | 'settings';
+export type NavTab = 'overview' | 'antigravity' | 'accounts' | 'virtual-keys' | 'logs' | 'playground' | 'settings';
+
+export type AntigravityPlanId =
+  | 'free'
+  | 'ai_plus'
+  | 'ai_pro_trial'
+  | 'ai_pro'
+  | 'ai_ultra_100'
+  | 'ai_ultra_200'
+  | 'team_standard'
+  | 'team_premium'
+  | 'workspace_payg'
+  | 'gcp_payg'
+  | 'gemini_enterprise';
+
+export type ThinkingLevel = 'low' | 'medium' | 'high' | 'extra';
+
+export interface AntigravityAccountItem {
+  id: string;
+  ownerId: string;
+  label: string;
+  email: string;
+  plan: AntigravityPlanId;
+  quota_5h_used_pct: number;
+  quota_5h_reset_at: number;
+  quota_weekly_used_pct: number;
+  quota_weekly_reset_at: number;
+  ai_credits_remaining_usd: number;
+  ai_credits_overage_enabled: boolean;
+  preferred_model: string;
+  thinking_level: ThinkingLevel;
+  cli_byok_linked: boolean;
+  notes: string;
+  created_at: number;
+  updated_at: number;
+}
 
 export interface OverviewSummary {
   totalRequests: number;

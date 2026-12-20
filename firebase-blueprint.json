@@ -134,6 +134,33 @@
         "updated_at": { "type": "number" }
       },
       "required": ["ownerId", "model_pattern", "display_name", "updated_at"]
+    },
+    "AntigravityAccount": {
+      "title": "Google Antigravity Account Tracker",
+      "description": "Per-user tracker for Google Antigravity plans, 5-hour/weekly quota reset timers (consumer plans), AI Credits, and model preferences.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "label": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "plan": {
+          "type": "string",
+          "pattern": "^(free|ai_plus|ai_pro_trial|ai_pro|ai_ultra_100|ai_ultra_200|team_standard|team_premium|workspace_payg|gcp_payg|gemini_enterprise)$"
+        },
+        "quota_5h_used_pct": { "type": "number" },
+        "quota_5h_reset_at": { "type": "number" },
+        "quota_weekly_used_pct": { "type": "number" },
+        "quota_weekly_reset_at": { "type": "number" },
+        "ai_credits_remaining_usd": { "type": "number" },
+        "ai_credits_overage_enabled": { "type": "boolean" },
+        "preferred_model": { "type": "string", "maxLength": 80 },
+        "thinking_level": { "type": "string", "pattern": "^(low|medium|high|extra)$" },
+        "cli_byok_linked": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "created_at": { "type": "number" },
+        "updated_at": { "type": "number" }
+      },
+      "required": ["ownerId", "label", "plan", "quota_5h_used_pct", "quota_weekly_used_pct", "ai_credits_remaining_usd", "ai_credits_overage_enabled", "thinking_level", "cli_byok_linked", "created_at", "updated_at"]
     }
   },
   "firestore": {
@@ -160,6 +187,10 @@
     "/model_pricing/{ruleId}": {
       "schema": "ModelPricing",
       "description": "Owner-editable custom Gemini model pricing rules"
+    },
+    "/antigravity_accounts/{accountId}": {
+      "schema": "AntigravityAccount",
+      "description": "Owner-editable Google Antigravity plan, quota reset timer, and AI Credits tracking records"
     }
   }
 }

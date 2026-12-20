@@ -8,12 +8,14 @@ rules_version = '2';
 // - Collection request_logs (ID: req_<hex>) -> ownerId: string, timestamp: number, protocol: 'gemini'|'openai', model: string, total_tokens: number, cost_usd: number, status_code: number
 // - Collection user_settings (ID: {userId}) -> ownerId: string (required, immutable, == userId), vnd_exchange_rate: string (size <= 20), default_currency: 'VND'|'USD', global_monthly_budget_usd: string (size <= 20), cooldown_seconds: string (size <= 10), alert_threshold_pct: string (size <= 10), require_virtual_key: 'true'|'false', updated_at: number
 // - Collection model_pricing (ID: {ownerId}__{pattern}) -> ownerId: string (required, immutable), model_pattern: string (required, immutable, size 1..100), display_name: string (required, size 1..120), context_threshold: number (>= 0), input_price_low/high, output_price_low/high, cached_price_low/high, thinking_price_multiplier: number (>= 0), updated_at: number
+// - Collection antigravity_accounts (ID: agy_<hex>) -> ownerId: string (required, immutable), label: string (1..120), email: string (0..160), plan: enum, quota_5h_used_pct: number (0..100), quota_5h_reset_at: number, quota_weekly_used_pct: number (0..100), quota_weekly_reset_at: number, ai_credits_remaining_usd: number (0..1000000), ai_credits_overage_enabled: bool, preferred_model: string (0..80), thinking_level: enum, cli_byok_linked: bool, notes: string (0..500), created_at: number (immutable), updated_at: number
 //
 // Access Matrix:
 // - _system, api_keys, virtual_keys -> get/list/create/update/delete: server only (Admin SDK)
 // - google_accounts, request_logs -> get/list: owner (resource.data.ownerId == request.auth.uid); create/update/delete: server only (Admin SDK)
 // - user_settings -> get/list: owner; create/update: owner with immutable ownerId and strict schema/size validation; delete: denied
-// - model_pricing -> get/list: owner (resource.data.ownerId == request.auth.uid); create: owner with matching doc ID prefix & schema validation; update: owner with immutable ownerId & model_pattern; delete: owner
+// - model_pricing -> get/list: owner (resource.data.ownerId == request.auth.uid); create: owner with exact doc ID prefix & schema validation; update: owner with immutable ownerId & model_pattern; delete: owner
+// - antigravity_accounts -> get/list/create/update/delete: owner (resource.data.ownerId == request.auth.uid) with immutable ownerId & created_at and strict schema/range validation
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -128,6 +130,70 @@ service cloud.firestore {
         && isNonNegNumber(data.updated_at, 9999999999999);
     }
 
+    function isValidAntigravityAccount(data) {
+      return hasOnlyAllowedFields(data, [
+          'ownerId',
+          'label',
+          'email',
+          'plan',
+          'quota_5h_used_pct',
+          'quota_5h_reset_at',
+          'quota_weekly_used_pct',
+          'quota_weekly_reset_at',
+          'ai_credits_remaining_usd',
+          'ai_credits_overage_enabled',
+          'preferred_model',
+          'thinking_level',
+          'cli_byok_linked',
+          'notes',
+          'created_at',
+          'updated_at'
+        ])
+        && hasRequiredFields(data, [
+          'ownerId',
+          'label',
+          'email',
+          'plan',
+          'quota_5h_used_pct',
+          'quota_5h_reset_at',
+          'quota_weekly_used_pct',
+          'quota_weekly_reset_at',
+          'ai_credits_remaining_usd',
+          'ai_credits_overage_enabled',
+          'preferred_model',
+          'thinking_level',
+          'cli_byok_linked',
+          'notes',
+          'created_at',
+          'updated_at'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.label is string
+        && data.label.size() >= 1
+        && data.label.size() <= 120
+        && data.email is string
+        && data.email.size() <= 160
+        && data.plan is string
+        && data.plan.matches("^(free|ai_plus|ai_pro_trial|ai_pro|ai_ultra_100|ai_ultra_200|team_standard|team_premium|workspace_payg|gcp_payg|gemini_enterprise)$")
+        && isNonNegNumber(data.quota_5h_used_pct, 100)
+        && isNonNegNumber(data.quota_5h_reset_at, 9999999999999)
+        && isNonNegNumber(data.quota_weekly_used_pct, 100)
+        && isNonNegNumber(data.quota_weekly_reset_at, 9999999999999)
+        && isNonNegNumber(data.ai_credits_remaining_usd, 1000000)
+        && data.ai_credits_overage_enabled is bool
+        && data.preferred_model is string
+        && data.preferred_model.size() <= 80
+        && data.thinking_level is string
+        && data.thinking_level.matches("^(low|medium|high|extra)$")
+        && data.cli_byok_linked is bool
+        && data.notes is string
+        && data.notes.size() <= 500
+        && isNonNegNumber(data.created_at, 9999999999999)
+        && isNonNegNumber(data.updated_at, 9999999999999);
+    }
+
     match /_system/{docId} {
       allow read, write: if false;
     }
@@ -167,12 +233,24 @@ service cloud.firestore {
       allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
       allow create: if isAuthenticated()
         && request.resource.data.ownerId == request.auth.uid
-        && ruleId.matches("^" + request.auth.uid + "__[a-z0-9._-]+$")
+        && ruleId == request.auth.uid + "__" + request.resource.data.model_pattern
         && isValidModelPricing(request.resource.data);
       allow update: if isAuthenticated()
         && resource.data.ownerId == request.auth.uid
         && areImmutableFieldsUnchanged(['ownerId', 'model_pattern'])
         && isValidModelPricing(request.resource.data);
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /antigravity_accounts/{accountId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidAntigravityAccount(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['ownerId', 'created_at'])
+        && isValidAntigravityAccount(request.resource.data);
       allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
     }
 

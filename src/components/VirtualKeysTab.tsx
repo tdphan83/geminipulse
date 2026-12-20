@@ -15,7 +15,7 @@ interface VirtualKeysTabProps {
   onToast: (msg: string) => void;
 }
 
-type SnippetLang = 'cursor' | 'openai-js' | 'gemini-js' | 'python' | 'curl';
+type SnippetLang = 'cursor' | 'agy-cli' | 'openai-js' | 'gemini-js' | 'python' | 'curl';
 
 export function VirtualKeysTab({
   virtualKeys,
@@ -112,6 +112,15 @@ API Provider : OpenAI Compatible
 Base URL     : ${proxyOrigin}/v1
 API Key      : ${vkKey}
 Model ID     : gemini-2.5-pro  (hoặc gemini-2.5-flash)`;
+    }
+    if (lang === 'agy-cli') {
+      return `# Antigravity CLI (agy) — đo token real-time qua GeminiPulse Proxy
+# (Áp dụng cho tài khoản Google cá nhân dùng BYOK trên CLI)
+export GEMINI_API_KEY="${vkKey}"
+export GOOGLE_GEMINI_BASE_URL="${proxyOrigin}"
+
+# Chạy Antigravity CLI với model Gemini API:
+agy --model gemini-2.5-pro`;
     }
     if (lang === 'openai-js') {
       return `import OpenAI from "openai";
@@ -303,6 +312,7 @@ print(resp.choices[0].message.content)`;
           <div className="segmented">
             {([
               ['cursor', 'Cursor / Cline'],
+              ['agy-cli', 'Antigravity CLI'],
               ['openai-js', 'OpenAI JS'],
               ['gemini-js', 'Gemini SDK'],
               ['python', 'Python'],

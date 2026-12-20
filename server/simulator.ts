@@ -117,6 +117,46 @@ export async function seedDemoWorkspaceForUser(
     { merge: true }
   );
 
+  // Seed sample Antigravity tracker records
+  const agy1Id = generateId('agy');
+  const agy2Id = generateId('agy');
+  batch.set(adminDb.collection('antigravity_accounts').doc(agy1Id), {
+    ownerId,
+    label: 'Antigravity Cá nhân (AI Pro)',
+    email: userEmail || 'main.workspace@gmail.com',
+    plan: 'ai_pro',
+    quota_5h_used_pct: 42,
+    quota_5h_reset_at: now + 2 * 3600_000 + 35 * 60_000,
+    quota_weekly_used_pct: 28,
+    quota_weekly_reset_at: now + 4 * 86400_000 + 6 * 3600_000,
+    ai_credits_remaining_usd: 25,
+    ai_credits_overage_enabled: true,
+    preferred_model: 'Gemini 4 Neon',
+    thinking_level: 'high',
+    cli_byok_linked: true,
+    notes: 'Dùng chính trên Antigravity App & CLI cho coding hàng ngày',
+    created_at: now - 5 * 86400_000,
+    updated_at: now,
+  });
+  batch.set(adminDb.collection('antigravity_accounts').doc(agy2Id), {
+    ownerId,
+    label: 'Antigravity Phụ (Free Tier)',
+    email: 'lab.studio@gmail.com',
+    plan: 'free',
+    quota_5h_used_pct: 0,
+    quota_5h_reset_at: 0,
+    quota_weekly_used_pct: 64,
+    quota_weekly_reset_at: now + 2 * 86400_000 + 14 * 3600_000,
+    ai_credits_remaining_usd: 0,
+    ai_credits_overage_enabled: false,
+    preferred_model: 'Gemini Helium',
+    thinking_level: 'medium',
+    cli_byok_linked: false,
+    notes: 'Tài khoản phụ chạy tác vụ nhỏ và thử nghiệm',
+    created_at: now - 3 * 86400_000,
+    updated_at: now,
+  });
+
   // Seed default model pricing rules in user's Firestore scope
   for (const rule of DEFAULT_MODEL_PRICING) {
     const docId = `${ownerId}__${rule.model_pattern.replace(/[^a-z0-9._-]/g, '_')}`;
